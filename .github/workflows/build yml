@@ -1,0 +1,79 @@
+name: Build Android APK
+
+on:
+push:
+branches: [main, master]
+workflow_dispatch:
+
+jobs:
+build:
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  - name: Setup Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 20
+      cache: npm
+
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: 17
+
+  - name: Install dependencies
+    run: npm ci
+
+  - name: Add Android platform if missing
+    run: |
+      if [ ! -d android ]; then
+        npx cap add android
+      fi
+
+  - name: Generate Android assets
+    run: npx capacitor-assets generate --android
+
+  - name: Configure landscape orientation
+    run: |
+      python3 - <<'PY'
+      import xml.etree.ElementTree as ET
+
+      path = "android/app/src/main/AndroidManifest.xml"
+      tree = ET.parse(path)
+      root = tree.getroot()
+      ns = "{http://schemas.android.com/apk/res/android}"
+
+      application = root.find("application")
+      if application is None:
+          raise SystemExit("Android application element not found")
+
+      activities = application.findall("activity")
+      if not activities:
+          raise SystemExit("No Android activity found")
+
+      for activity in activities:
+          if activity.get(ns + "name", "").endswith("MainActivity"):
+              activity.set(ns + "screenOrientation", "landscape")
+
+      tree.write(path, encoding="utf-8", xml_declaration=True)
+      PY
+
+  - name: Sync Capacitor
+    run: npx cap sync android
+
+  - name: Build APK
+    working-directory: android
+    run: |
+      chmod +x gradlew
+      ./gradlew assembleDebug
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: army-barracks-apk
+      path: android/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
