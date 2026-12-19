@@ -1,0 +1,6 @@
+{
+  "appId": "com.everestgames.armybarracks",
+  "appName": "Army Barracks",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
